@@ -16,6 +16,7 @@ PACKAGE_INSTALL = " \
     base-files \
     base-passwd \
     dropbear \
+    openssh-sftp-server \
     xz \
     dosfstools \
     e2fsprogs-mke2fs \
