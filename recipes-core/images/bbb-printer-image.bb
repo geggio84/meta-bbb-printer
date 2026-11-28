@@ -37,6 +37,26 @@ do_image_wic[depends] += "bbb-splash:do_deploy"
 # never reads it, the boot uses extlinux.conf)
 IMAGE_BOOT_FILES:remove = "uEnv.txt"
 
+# Update files for the eMMC system: UPDATE partition, bbb-printer/ directory
+inherit bbb-update-dir
+BBB_UPDATE_SUBDIR = "bbb-printer"
+BBB_UPDATE_FILES = " \
+    ${IMAGE_LINK_NAME}.wic.xz \
+    ${IMAGE_LINK_NAME}.tar.gz \
+    MLO \
+    u-boot.img \
+    ${KERNEL_IMAGETYPE} \
+    am335x-bbb-printer.dtb \
+    modules-${MACHINE}.tgz \
+    splash.bmp \
+    recovery_splash.bmp \
+"
+do_bbb_update_dir[depends] += " \
+    virtual/kernel:do_deploy \
+    virtual/bootloader:do_deploy \
+    bbb-splash:do_deploy \
+"
+
 # Base system and bbb-printer applications
 IMAGE_INSTALL += "\
     packagegroup-core-boot \

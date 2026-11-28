@@ -34,3 +34,25 @@ do_image_wic[depends] += " \
 "
 
 COMPATIBLE_MACHINE = "bbb-printer"
+
+# Update files for this recovery card: UPDATE partition, recovery/
+# directory. The card wic image (+ bmap) is for writing a new card on the PC.
+inherit bbb-update-dir
+BBB_UPDATE_SUBDIR = "recovery"
+BBB_UPDATE_FILES = " \
+    MLO \
+    u-boot.img \
+    ${KERNEL_IMAGETYPE} \
+    am335x-bbb-printer.dtb \
+    ramdisk-bbb-${MACHINE}.cpio.gz \
+    splash.bmp \
+    recovery_splash.bmp \
+    ${IMAGE_LINK_NAME}.wic.xz \
+    ${IMAGE_LINK_NAME}.wic.bmap \
+"
+do_bbb_update_dir[depends] += " \
+    ramdisk-bbb:do_image_complete \
+    virtual/kernel:do_deploy \
+    virtual/bootloader:do_deploy \
+    bbb-splash:do_deploy \
+"
