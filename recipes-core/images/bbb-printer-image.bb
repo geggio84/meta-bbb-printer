@@ -33,6 +33,10 @@ IMAGE_BOOT_FILES:append = " \
 "
 do_image_wic[depends] += "bbb-splash:do_deploy"
 
+# Only the board files on the boot partition: no Arago uEnv.txt (U-Boot
+# never reads it, the boot uses extlinux.conf)
+IMAGE_BOOT_FILES:remove = "uEnv.txt"
+
 # Base system and bbb-printer applications
 IMAGE_INSTALL += "\
     packagegroup-core-boot \
