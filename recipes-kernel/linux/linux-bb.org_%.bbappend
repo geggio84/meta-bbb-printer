@@ -56,3 +56,7 @@ KERNEL_DEVICETREE:remove:bbb-printer = " \
     ti/omap/PB-MIKROBUS-1.dtbo \
 "
 
+# No kernel image in the rootfs /boot: kernel-base (pulled in by every
+# kernel module) recommends it, but U-Boot boots the zImage on the boot
+# partition.
+RRECOMMENDS:${KERNEL_PACKAGE_NAME}-base:bbb-printer = ""
