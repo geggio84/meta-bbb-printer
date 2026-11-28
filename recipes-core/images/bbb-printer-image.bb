@@ -90,16 +90,14 @@ IMAGE_INSTALL += "\
     i2c-tools \
 "
 
-# Uncomment a whole block to add that group of packages.
-
 # Qt optional modules
-#IMAGE_INSTALL += "\
-#    qt3d-qmlplugins \
-#    qtlocation-plugins \
-#    qtlocation-qmlplugins \
-#    qtmultimedia-plugins \
-#    qtmultimedia-qmlplugins \
-#"
+IMAGE_INSTALL += "\
+    qt3d-qmlplugins \
+    qtlocation-plugins \
+    qtlocation-qmlplugins \
+    qtmultimedia-plugins \
+    qtmultimedia-qmlplugins \
+"
 
 # Shell and command-line utilities
 IMAGE_INSTALL += "\
