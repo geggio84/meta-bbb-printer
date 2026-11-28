@@ -29,4 +29,5 @@ SRC_URI:append:bbb-printer = " \
     file://0019-Boot-recovery-ramdisk-from-uSD-after-3-failed-boots.patch \
     file://0020-Show-the-recovery-splash-on-every-recovery-boot.patch \
     file://0021-Pull-up-the-front-panel-button-ENC_SW-input.patch \
+    file://0022-configs-am335x_evm-hide-the-U-Boot-version-on-the-sp.patch \
 "
