@@ -1,7 +1,7 @@
 #!/bin/sh
 # Update the recovery uSD bootloader (MLO, u-boot.img).
 . /usr/share/update-scripts/update-common.sh
-update_open
+update_open $SD_UPDATE_DIR
 
 mlo=$(need_update MLO) || exit 1
 uboot=$(need_update u-boot.img) || exit 1

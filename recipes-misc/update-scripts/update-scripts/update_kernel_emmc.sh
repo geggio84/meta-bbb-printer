@@ -2,7 +2,7 @@
 # Update the eMMC kernel and device tree (boot partition), and the
 # kernel modules (rootfs) if modules-bbb-printer.tgz is provided.
 . /usr/share/update-scripts/update-common.sh
-update_open
+update_open $EMMC_UPDATE_DIR
 
 zimage=$(need_update zImage) || exit 1
 dtb=$(need_update am335x-bbb-printer.dtb) || exit 1
@@ -19,7 +19,7 @@ if [ -n "$modules" ]; then
 		dest=$TARGET2_MNT
 	fi
 	echo "Installing kernel modules..."
-	tar -xzf "$UPDATE_MNT/$modules" -C $dest || die "extracting $modules failed"
+	tar -xzf "$modules" -C $dest || die "extracting $modules failed"
 else
 	echo "WARNING: no modules-bbb-printer*.tgz: kernel modules not updated"
 fi

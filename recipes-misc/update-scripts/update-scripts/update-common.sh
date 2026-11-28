@@ -1,7 +1,13 @@
 # Common helpers for the bbb-printer update scripts (sourced, not executed).
 #
-# Update files are read from the uSD partition labelled "UPDATE". In the
-# recovery ramdisk that partition is exported to the PC as a USB drive on
+# Update files are read from the uSD partition labelled "UPDATE", from one
+# directory per target (as produced by the build in build_*/update/):
+#   bbb-printer/  eMMC system: update_emmc_image.sh, update_rootfs.sh,
+#                 update_kernel_emmc.sh, update_u-boot_emmc.sh,
+#                 update_splash_emmc.sh
+#   recovery/     this uSD recovery card: update_kernel_sd.sh,
+#                 update_u-boot_sd.sh, update_splash_sd.sh, update_ramdisk.sh
+# In the recovery ramdisk that partition is exported to the PC as a USB drive on
 # the OTG port: the PC copies the files, ejects the drive, then the script
 # detaches it from USB, mounts it read-only, applies the update and
 # re-exports it.
@@ -11,6 +17,8 @@ SD=/dev/mmcblk0
 UPDATE_MNT=/media/update
 TARGET_MNT=/media/target
 TARGET2_MNT=/media/target2
+EMMC_UPDATE_DIR=bbb-printer
+SD_UPDATE_DIR=recovery
 
 die() {
 	echo "ERROR: $*" >&2
@@ -43,8 +51,11 @@ update_dev() {
 	blkid 2>/dev/null | grep 'LABEL="UPDATE"' | cut -d: -f1 | head -n 1
 }
 
-# Mount the update storage read-only, taking it away from the PC
+# update_open <directory>: mount the update storage read-only, taking it
+# away from the PC, and read the update files from <directory> in it
+# ($EMMC_UPDATE_DIR or $SD_UPDATE_DIR), set in UPDATE_DIR.
 update_open() {
+	UPDATE_DIR=$UPDATE_MNT/$1
 	UPDATE_DEV=$(update_dev)
 	[ -n "$UPDATE_DEV" ] || die "no partition labelled UPDATE found (is the recovery uSD card inserted?)"
 	command -v usb-gadget >/dev/null && usb-gadget detach
@@ -54,6 +65,7 @@ update_open() {
 		die "cannot mount $UPDATE_DEV"
 	fi
 	trap update_close EXIT
+	[ -d "$UPDATE_DIR" ] || die "no $1/ directory on the USB drive"
 }
 
 # Unmount everything and give the update storage back to the PC
@@ -66,17 +78,18 @@ update_close() {
 	command -v usb-gadget >/dev/null && usb-gadget attach
 }
 
-# Newest file in the update storage matching the given pattern(s).
-# Prints nothing if there is none.
+# Newest file in the update directory matching the given pattern(s).
+# Prints its full path, nothing if there is none.
 find_update() {
-	(cd $UPDATE_MNT && ls -t $@ 2>/dev/null | head -n 1)
+	f=$(cd "$UPDATE_DIR" && ls -t $@ 2>/dev/null | head -n 1)
+	[ -n "$f" ] && echo "$UPDATE_DIR/$f"
 }
 
-# Like find_update, but fail if missing. Prints the full path.
+# Like find_update, but fail if missing.
 need_update() {
 	f=$(find_update "$@")
-	[ -n "$f" ] || die "$* not found on the USB drive"
-	echo "$UPDATE_MNT/$f"
+	[ -n "$f" ] || die "$* not found in ${UPDATE_DIR#$UPDATE_MNT/}/ on the USB drive"
+	echo "$f"
 }
 
 # mount_target <device> [mountpoint]

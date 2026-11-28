@@ -1,7 +1,7 @@
 #!/bin/sh
 # Update the recovery uSD kernel and device tree (boot partition, /boot).
 . /usr/share/update-scripts/update-common.sh
-update_open
+update_open $SD_UPDATE_DIR
 
 zimage=$(need_update zImage) || exit 1
 dtb=$(need_update am335x-bbb-printer.dtb) || exit 1

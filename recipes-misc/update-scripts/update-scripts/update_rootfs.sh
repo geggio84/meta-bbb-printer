@@ -2,7 +2,7 @@
 # Replace the eMMC root filesystem with bbb-printer-image*.rootfs.tar.gz.
 . /usr/share/update-scripts/update-common.sh
 require_recovery
-update_open
+update_open $EMMC_UPDATE_DIR
 
 tarball=$(need_update 'bbb-printer-image*.tar.gz') || exit 1
 mount_target ${EMMC}p2
