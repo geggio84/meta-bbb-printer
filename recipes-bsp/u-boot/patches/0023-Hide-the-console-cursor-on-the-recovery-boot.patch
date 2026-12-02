@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Matteo Geromin <geromin.matteo@gmail.com>
+Date: Sat, 28 Nov 2026 12:00:00 +0100
+Subject: [PATCH] Hide the console cursor on the recovery boot
+
+The recovery ramdisk draws recovery_splash on the LCD framebuffer: add
+vt.global_cursor_default=0 to the ramdisk kernel command line so the
+framebuffer console does not blink a cursor over it. The eMMC system
+gets the same option from its extlinux.conf.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ include/configs/am335x_evm.h | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/include/configs/am335x_evm.h b/include/configs/am335x_evm.h
+--- a/include/configs/am335x_evm.h
++++ b/include/configs/am335x_evm.h
+@@ -125,7 +125,7 @@
+ 		"rootfstype=${spirootfstype}\0" \
+ 	"ramargs=setenv bootargs console=${console} " \
+ 		"${optargs} " \
+-		"rdinit=/init panic=5\0" \
++		"rdinit=/init panic=5 vt.global_cursor_default=0\0" \
+ 	"loadramdisk=load mmc ${mmcdev} ${rdaddr} ${bootdir}/ramdisk-bbb.gz\0" \
+ 	"loadimage=load mmc ${bootpart} ${loadaddr} ${bootdir}/${bootfile}\0" \
+ 	"loadinitrd=load mmc ${bootpart} ${initrd_addr} ${bootdir}/${initrd_file}; setenv initrd_size ${filesize}\0" \
+-- 
+2.39.5
