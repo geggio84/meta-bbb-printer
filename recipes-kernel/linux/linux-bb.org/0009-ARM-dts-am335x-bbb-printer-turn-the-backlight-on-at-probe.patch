@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Matteo Geromin <geromin.matteo@gmail.com>
+Date: Mon, 30 Nov 2026 10:00:00 +0100
+Subject: [PATCH] ARM: dts: am335x-bbb-printer: turn the backlight on at probe
+
+U-Boot lights the backlight with the pin as a GPIO and leaves the
+ehrpwm1 PWM stopped. When pwm-backlight probes, the pin switches to the
+stopped PWM. The backlight node has a phandle: DTBs are built with -@,
+which gives every labelled node one. So the driver keeps the backlight
+off (bl_power = 4), expecting a display driver to turn it on, and the
+LCD goes dark from the backlight probe on.
+
+Drop the node label: with no phandle, pwm-backlight turns the backlight
+on at probe, at the default brightness, and it stays on.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm/boot/dts/ti/omap/am335x-bbb-printer.dts | 9 ++++++++-
+ 1 file changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm/boot/dts/ti/omap/am335x-bbb-printer.dts b/arch/arm/boot/dts/ti/omap/am335x-bbb-printer.dts
+--- a/arch/arm/boot/dts/ti/omap/am335x-bbb-printer.dts
++++ b/arch/arm/boot/dts/ti/omap/am335x-bbb-printer.dts
+@@ -167,7 +167,14 @@
+ 		};
+ 	};
+ 
+-	backlight: backlight {
++	/*
++	 * No label: a labelled node gets a phandle (DTBs are built with -@)
++	 * and pwm-backlight then keeps a backlight that is off at probe off,
++	 * waiting for a display driver to turn it on. U-Boot lights it with
++	 * the pin as a GPIO and the PWM stopped, so it would go dark. Without
++	 * a phandle pwm-backlight turns it on at probe, at the default level.
++	 */
++	backlight {
+ 		compatible = "pwm-backlight";
+ 		pinctrl-names = "default";
+ 		pinctrl-0 = <&pwm_bl_pins>;
+-- 
+2.39.5
+
