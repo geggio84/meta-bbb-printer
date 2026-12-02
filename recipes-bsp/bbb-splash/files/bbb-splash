@@ -1,0 +1,23 @@
+#!/bin/sh
+# bbb-splash <image.ppm>: draw a splash image on the LCD framebuffer.
+#
+# Used by bbb-splash.service (eMMC system) and by the recovery ramdisk
+# init. The tilcdc framebuffer appears when the display driver probes:
+# wait up to 5 s for it. It also turns the backlight on.
+
+img=${1:?usage: bbb-splash <image.ppm>}
+fb=/dev/fb0
+
+i=0
+while [ ! -c $fb ]; do
+	i=$((i + 1))
+	[ $i -gt 50 ] && { echo "bbb-splash: no $fb" >&2; exit 0; }
+	sleep 0.1
+done
+
+# Make sure the backlight is on (bl_power: 0 = on, 4 = off)
+for bl in /sys/class/backlight/*/bl_power; do
+	[ -w "$bl" ] && echo 0 > "$bl"
+done
+
+exec fbsplash -d $fb -s "$img"

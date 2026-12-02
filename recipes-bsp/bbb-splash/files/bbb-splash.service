@@ -1,0 +1,11 @@
+[Unit]
+Description=Boot splash image on the LCD
+DefaultDependencies=no
+Before=sysinit.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/bbb-splash /usr/share/bbb-splash/splash.ppm
+
+[Install]
+WantedBy=sysinit.target
