@@ -19,6 +19,7 @@ SRC_URI:append:bbb-printer = " \
     file://0007-ARM-dts-am335x-bbb-printer-disable-I2C2.patch \
     file://0008-ARM-configs-bbb_printer-disable-the-software-watchdo.patch \
     file://0009-ARM-dts-am335x-bbb-printer-turn-the-backlight-on-at-probe.patch \
+    file://0010-ARM-configs-bbb_printer-disable-the-boot-logo.patch \
 "
 
 # Build only the board device tree (machine KERNEL_DEVICETREE): drop the

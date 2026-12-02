@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Matteo Geromin <geromin.matteo@gmail.com>
+Date: Sat, 28 Nov 2026 12:26:12 +0100
+Subject: [PATCH] ARM: configs: bbb_printer: disable the boot logo
+
+The framebuffer console drew the Beagle boot logo on the LCD when the
+tilcdc driver took over from the U-Boot splash. Disable CONFIG_LOGO:
+userspace draws the board splash image instead (normal or recovery).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm/configs/bbb_printer_defconfig | 3 +--
+ 1 file changed, 1 insertion(+), 2 deletions(-)
+
+diff --git a/arch/arm/configs/bbb_printer_defconfig b/arch/arm/configs/bbb_printer_defconfig
+index 44f7c7b..1634419 100644
+--- a/arch/arm/configs/bbb_printer_defconfig
++++ b/arch/arm/configs/bbb_printer_defconfig
+@@ -1680,8 +1680,7 @@ CONFIG_BACKLIGHT_GPIO=y
+ CONFIG_BACKLIGHT_LED=y
+ CONFIG_FRAMEBUFFER_CONSOLE_LEGACY_ACCELERATION=y
+ CONFIG_FRAMEBUFFER_CONSOLE_ROTATION=y
+-CONFIG_LOGO=y
+-# CONFIG_LOGO_LINUX_CLUT224 is not set
++# CONFIG_LOGO is not set
+ CONFIG_SOUND=m
+ CONFIG_SND=m
+ CONFIG_SND_OSSEMUL=y
+-- 
+2.39.5
+
