@@ -13,6 +13,7 @@ require bbb-marlin-src.inc
 
 SRC_URI = " \
     ${MARLIN_SRC_URI} \
+    file://0001-Resolve-GPIO-and-SPI-device-numbers-at-runtime.patch \
     file://marlin.service \
     file://usb-serial-gadget \
     file://usb-serial-gadget.service \

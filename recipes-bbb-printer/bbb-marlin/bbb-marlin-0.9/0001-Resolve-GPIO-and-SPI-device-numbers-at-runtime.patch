@@ -1,0 +1,411 @@
+From 88235e519a9bb4fae600e71e1721be458f9876f1 Mon Sep 17 00:00:00 2001
+From: Matteo Geromin <geromin.matteo@gmail.com>
+Date: Wed, 2 Dec 2026 20:53:37 +0100
+Subject: [PATCH] Resolve GPIO and SPI device numbers at runtime
+
+Recent kernels allocate GPIO chip bases and the spi_gpio bus number
+dynamically, so the hardcoded legacy GPIO numbers (bank*32+offset) and
+/dev/spidev32766.x no longer exist and Marlin aborted at startup.
+
+- gpio_lib: map legacy GPIO numbers to sysfs numbers using the
+  gpiochip "gpio-<first>-<last>" labels and their base, falling back
+  to legacy numbering; report sysfs open/read/write errors.
+- stepper: look up the spi_gpio master bus number in sysfs, falling
+  back to SPI_DEVICE_BUS_NR (now 2); exit with a clear message if an
+  SPI device cannot be opened instead of aborting later.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+Upstream-Status: Pending
+---
+ Configuration.h |   6 +-
+ gpio_lib.cpp    | 210 +++++++++++++++++++++++++++++++++++-------------
+ stepper.cpp     |  43 ++++++++--
+ 3 files changed, 194 insertions(+), 65 deletions(-)
+
+diff --git a/Configuration.h b/Configuration.h
+index 3cad73648a..782e0f4f95 100755
+--- a/Configuration.h
++++ b/Configuration.h
+@@ -22,7 +22,11 @@
+ // Serial port 0 is still used by the Arduino bootloader regardless of this setting.
+ #define SERIAL_PORT "/dev/ttyGS0"
+ 
+-#define SPI_DEVICE_BUS_NR 32766
++// The stepper drivers sit on the bit-banged "spi_gpio" master. Its bus number is
++// assigned dynamically by the kernel, so it is looked up at startup from
++// SPI_MASTER_SYSFS_DIR; SPI_DEVICE_BUS_NR is only used if that lookup fails.
++#define SPI_MASTER_SYSFS_DIR "/sys/devices/platform/spi_gpio/spi_master"
++#define SPI_DEVICE_BUS_NR 2
+ #define X_STEPPER_SPI_DEVICE 1
+ #define Y_STEPPER_SPI_DEVICE 2
+ #define Z_STEPPER_SPI_DEVICE 3
+diff --git a/gpio_lib.cpp b/gpio_lib.cpp
+index ba0c5b0c3e..c28a5391ea 100755
+--- a/gpio_lib.cpp
++++ b/gpio_lib.cpp
+@@ -7,120 +7,214 @@
+ #include <fcntl.h>
+ #include <sys/types.h>
+ #include <dirent.h>
++#include <errno.h>
+ #include <sys/ioctl.h>
+ #include <linux/types.h>
+ #include "gpio_lib.h"
+ 
+-void gpio_check_exported(int gpio_nr)
++/*
++ * GPIO numbers used in pins.h are "legacy" AM335x numbers: bank * 32 + offset
++ * (see the GPIO() macro). Recent kernels allocate the sysfs GPIO chip bases
++ * dynamically (e.g. bank 1 = gpiochip560 instead of gpiochip32), so the legacy
++ * number has to be translated to the actual sysfs number at runtime.
++ *
++ * The SoC GPIO banks are identified by their gpiochip label "gpio-<first>-<last>",
++ * where <first> is the legacy number of the bank's first line. If a bank is not
++ * found, the legacy numbering (base = bank * 32) is used as fallback, which
++ * keeps older kernels working.
++ */
++#define GPIO_SYSFS_DIR		"/sys/class/gpio"
++#define GPIO_LINES_PER_BANK	32
++#define GPIO_BANKS		4
++
++static int gpio_bank_base[GPIO_BANKS];
++static bool gpio_bases_loaded = false;
++
++static int read_int_attr(const char *path, const char *fmt, int *a, int *b)
++{
++	FILE *f = fopen(path, "r");
++	int n;
++
++	if (!f)
++		return 0;
++	n = b ? fscanf(f, fmt, a, b) : fscanf(f, fmt, a);
++	fclose(f);
++	return n;
++}
++
++static void gpio_load_bank_bases()
++{
++	char path[512];
++	struct dirent *ent;
++	DIR *dir;
++
++	for (int i = 0; i < GPIO_BANKS; i++)
++		gpio_bank_base[i] = i * GPIO_LINES_PER_BANK;
++
++	gpio_bases_loaded = true;
++
++	dir = opendir(GPIO_SYSFS_DIR);
++	if (!dir) {
++		perror("gpio: can't open " GPIO_SYSFS_DIR);
++		return;
++	}
++
++	while ((ent = readdir(dir)) != NULL) {
++		int first, last, base, bank;
++
++		if (strncmp(ent->d_name, "gpiochip", 8) != 0)
++			continue;
++
++		snprintf(path, sizeof(path), GPIO_SYSFS_DIR "/%s/label", ent->d_name);
++		if (read_int_attr(path, "gpio-%d-%d", &first, &last) != 2)
++			continue;
++		if (first < 0 || first % GPIO_LINES_PER_BANK != 0)
++			continue;
++		bank = first / GPIO_LINES_PER_BANK;
++		if (bank >= GPIO_BANKS)
++			continue;
++
++		snprintf(path, sizeof(path), GPIO_SYSFS_DIR "/%s/base", ent->d_name);
++		if (read_int_attr(path, "%d", &base, NULL) != 1)
++			continue;
++
++		gpio_bank_base[bank] = base;
++	}
++
++	closedir(dir);
++}
++
++/* Translate a legacy GPIO number (bank * 32 + offset) to the sysfs number */
++static int gpio_sysfs_nr(int gpio_nr)
++{
++	int bank;
++
++	if (gpio_nr < 0)
++		return gpio_nr;
++
++	if (!gpio_bases_loaded)
++		gpio_load_bank_bases();
++
++	bank = gpio_nr / GPIO_LINES_PER_BANK;
++	if (bank >= GPIO_BANKS)
++		return gpio_nr;
++
++	return gpio_bank_base[bank] + (gpio_nr % GPIO_LINES_PER_BANK);
++}
++
++static void write_sysfs(const char *path, const char *val)
++{
++	int fd = open(path, O_WRONLY);
++
++	if (fd < 0) {
++		fprintf(stderr, "gpio: can't open %s: %s\n", path, strerror(errno));
++		return;
++	}
++	if (write(fd, val, strlen(val)) < 0)
++		fprintf(stderr, "gpio: can't write '%s' to %s: %s\n", val, path, strerror(errno));
++	close(fd);
++}
++
++static void sysfs_export(int sysfs_nr)
++{
++	char buf[32];
++
++	snprintf(buf, sizeof(buf), "%d", sysfs_nr);
++	write_sysfs(GPIO_SYSFS_DIR "/export", buf);
++}
++
++static void sysfs_check_exported(int sysfs_nr)
+ {
+ 	char buf[256];
+ 	DIR* dir;
+ 
+-	sprintf(buf, "/sys/class/gpio/gpio%d", gpio_nr);
++	snprintf(buf, sizeof(buf), GPIO_SYSFS_DIR "/gpio%d", sysfs_nr);
+ 	dir = opendir(buf);
+ 
+ 	if (dir)
+ 		/* Directory exists. */
+ 		closedir(dir);
+ 	else
+-		export_gpio(gpio_nr);
+-};
++		sysfs_export(sysfs_nr);
++}
+ 
+-void export_gpio(int gpio_nr)
++static void sysfs_set_value(int sysfs_nr, PIN_VALUE value)
+ {
+-	int fd;
+ 	char buf[256];
+ 
+-	fd = open("/sys/class/gpio/export", O_WRONLY);
++	sysfs_check_exported(sysfs_nr);
++	snprintf(buf, sizeof(buf), GPIO_SYSFS_DIR "/gpio%d/value", sysfs_nr);
+ 
+-	sprintf(buf, "%d", gpio_nr);
++	write_sysfs(buf, (value == LOW) ? "0" : "1");
++}
+ 
+-	write(fd, buf, strlen(buf));
++void gpio_check_exported(int gpio_nr)
++{
++	sysfs_check_exported(gpio_sysfs_nr(gpio_nr));
++}
+ 
+-	close(fd);
+-};
++void export_gpio(int gpio_nr)
++{
++	sysfs_export(gpio_sysfs_nr(gpio_nr));
++}
+ 
+ void unexport_gpio(int gpio_nr)
+ {
+-	int fd;
+-	char buf[256];
++	char buf[32];
+ 
+-	fd = open("/sys/class/gpio/unexport", O_WRONLY);
+-
+-	sprintf(buf, "%d", gpio_nr);
+-
+-	write(fd, buf, strlen(buf));
+-
+-	close(fd);
++	snprintf(buf, sizeof(buf), "%d", gpio_sysfs_nr(gpio_nr));
++	write_sysfs(GPIO_SYSFS_DIR "/unexport", buf);
+ }
+ 
+ void set_gpio_output(int gpio_nr, PIN_VALUE value)
+ {
+-	int fd;
+ 	char buf[256];
++	int sysfs_nr = gpio_sysfs_nr(gpio_nr);
+ 
+-	gpio_check_exported(gpio_nr);
+-	sprintf(buf, "/sys/class/gpio/gpio%d/direction", gpio_nr);
+-
+-	fd = open(buf, O_WRONLY);
++	sysfs_check_exported(sysfs_nr);
++	snprintf(buf, sizeof(buf), GPIO_SYSFS_DIR "/gpio%d/direction", sysfs_nr);
+ 
+ 	// Set out direction
+-	write(fd, "out", 3);
++	write_sysfs(buf, "out");
+ 
+-	close(fd);
+-
+-	set_gpio_value(gpio_nr, value);
++	sysfs_set_value(sysfs_nr, value);
+ }
+ 
+ void set_gpio_input(int gpio_nr)
+ {
+-	int fd;
+ 	char buf[256];
++	int sysfs_nr = gpio_sysfs_nr(gpio_nr);
+ 
+-	gpio_check_exported(gpio_nr);
+-	sprintf(buf, "/sys/class/gpio/gpio%d/direction", gpio_nr);
+-
+-	fd = open(buf, O_WRONLY);
++	sysfs_check_exported(sysfs_nr);
++	snprintf(buf, sizeof(buf), GPIO_SYSFS_DIR "/gpio%d/direction", sysfs_nr);
+ 
+ 	// Set in direction
+-	write(fd, "in", 2);
+-
+-	close(fd);
++	write_sysfs(buf, "in");
+ }
+ 
+ void set_gpio_value(int gpio_nr, PIN_VALUE value)
+ {
+-	int fd;
+-	char buf[256];
+-
+-	gpio_check_exported(gpio_nr);
+-	sprintf(buf, "/sys/class/gpio/gpio%d/value", gpio_nr);
+-
+-	fd = open(buf, O_WRONLY);
+-
+-	if (value == LOW) {
+-		// Set GPIO low status
+-		write(fd, "0", 1);
+-	} else {
+-		// Set GPIO high status
+-		write(fd, "1", 1);
+-	}
+-
+-	close(fd);
++	sysfs_set_value(gpio_sysfs_nr(gpio_nr), value);
+ }
+ 
+ int get_gpio_value(int gpio_nr)
+ {
+ 	int fd;
+ 	char buf[256];
+-	char value;
++	char value = '0';
++	int sysfs_nr = gpio_sysfs_nr(gpio_nr);
+ 
+-	gpio_check_exported(gpio_nr);
+-	sprintf(buf, "/sys/class/gpio/gpio%d/value", gpio_nr);
++	sysfs_check_exported(sysfs_nr);
++	snprintf(buf, sizeof(buf), GPIO_SYSFS_DIR "/gpio%d/value", sysfs_nr);
+ 
+ 	fd = open(buf, O_RDONLY);
++	if (fd < 0) {
++		fprintf(stderr, "gpio: can't open %s: %s\n", buf, strerror(errno));
++		return LOW;
++	}
+ 
+-	read(fd, &value, 1);
++	if (read(fd, &value, 1) != 1)
++		fprintf(stderr, "gpio: can't read %s: %s\n", buf, strerror(errno));
+ 
+ 	close(fd);
+ 
+diff --git a/stepper.cpp b/stepper.cpp
+index 31a998908c..a213466668 100755
+--- a/stepper.cpp
++++ b/stepper.cpp
+@@ -30,6 +30,8 @@
+ #include "cardreader.h"
+ #include "speed_lookuptable.h"
+ #include <sys/ioctl.h>
++#include <dirent.h>
++#include <errno.h>
+ #include <linux/types.h>
+ #include <linux/spi/spidev.h>
+ #if defined(DIGIPOTSS_PIN) && DIGIPOTSS_PIN > -1
+@@ -175,10 +177,36 @@ void st_wake_up() {
+   }
+ #endif // ADVANCE
+ 
++/* Find the bus number of the stepper SPI master ("spiN" under SPI_MASTER_SYSFS_DIR) */
++static int get_spi_bus_nr() {
++	DIR *dir = opendir(SPI_MASTER_SYSFS_DIR);
++	struct dirent *ent;
++	int bus_nr = -1;
++
++	if (dir) {
++		while ((ent = readdir(dir)) != NULL) {
++			if (sscanf(ent->d_name, "spi%d", &bus_nr) == 1)
++				break;
++			bus_nr = -1;
++		}
++		closedir(dir);
++	}
++
++	if (bus_nr < 0) {
++		fprintf(stderr, "SPI master not found in %s, using bus %d\n",
++			SPI_MASTER_SYSFS_DIR, SPI_DEVICE_BUS_NR);
++		bus_nr = SPI_DEVICE_BUS_NR;
++	}
++
++	return bus_nr;
++}
++
+ /* Init steppers structs */
+ void stepper_setup() {
++	int spi_bus_nr = get_spi_bus_nr();
++
+ 	/* X stepper driver SPI Config */
+-	sprintf(steppers[X_AXIS].spi_device.device,"/dev/spidev%d.%d",SPI_DEVICE_BUS_NR,X_STEPPER_SPI_DEVICE);
++	snprintf(steppers[X_AXIS].spi_device.device,sizeof(steppers[X_AXIS].spi_device.device),"/dev/spidev%d.%d",spi_bus_nr,X_STEPPER_SPI_DEVICE);
+ 	steppers[X_AXIS].spi_device.mode = 0;
+ 	steppers[X_AXIS].spi_device.bits = 8;
+ 	steppers[X_AXIS].spi_device.speed = 100000;
+@@ -198,7 +226,7 @@ void stepper_setup() {
+ 	steppers[X_AXIS].regs.CONFIG = X_CONFIG;
+ 
+ 	/* Y stepper driver SPI Config */
+-	sprintf(steppers[Y_AXIS].spi_device.device,"/dev/spidev%d.%d",SPI_DEVICE_BUS_NR,Y_STEPPER_SPI_DEVICE);
++	snprintf(steppers[Y_AXIS].spi_device.device,sizeof(steppers[Y_AXIS].spi_device.device),"/dev/spidev%d.%d",spi_bus_nr,Y_STEPPER_SPI_DEVICE);
+ 	steppers[Y_AXIS].spi_device.mode = 0;
+ 	steppers[Y_AXIS].spi_device.bits = 8;
+ 	steppers[Y_AXIS].spi_device.speed = 100000;
+@@ -218,7 +246,7 @@ void stepper_setup() {
+ 	steppers[Y_AXIS].regs.CONFIG = Y_CONFIG;
+ 
+ 	/* Z stepper driver SPI Config */
+-	sprintf(steppers[Z_AXIS].spi_device.device,"/dev/spidev%d.%d",SPI_DEVICE_BUS_NR,Z_STEPPER_SPI_DEVICE);
++	snprintf(steppers[Z_AXIS].spi_device.device,sizeof(steppers[Z_AXIS].spi_device.device),"/dev/spidev%d.%d",spi_bus_nr,Z_STEPPER_SPI_DEVICE);
+ 	steppers[Z_AXIS].spi_device.mode = 0;
+ 	steppers[Z_AXIS].spi_device.bits = 8;
+ 	steppers[Z_AXIS].spi_device.speed = 100000;
+@@ -238,7 +266,7 @@ void stepper_setup() {
+ 	steppers[Z_AXIS].regs.CONFIG = Z_CONFIG;
+ 
+ 	/* E stepper driver SPI Config */
+-	sprintf(steppers[E_AXIS].spi_device.device,"/dev/spidev%d.%d",SPI_DEVICE_BUS_NR,E_STEPPER_SPI_DEVICE);
++	snprintf(steppers[E_AXIS].spi_device.device,sizeof(steppers[E_AXIS].spi_device.device),"/dev/spidev%d.%d",spi_bus_nr,E_STEPPER_SPI_DEVICE);
+ 	steppers[E_AXIS].spi_device.mode = 0;
+ 	steppers[E_AXIS].spi_device.bits = 8;
+ 	steppers[E_AXIS].spi_device.speed = 100000;
+@@ -263,8 +291,11 @@ void easyspin_setup(easySPIN_stepper *stepper) {
+ 	int ret = 0;
+ 
+ 	stepper->spi_device.spi_fd = open(stepper->spi_device.device, O_RDWR);
+-	if (stepper->spi_device.spi_fd < 0)
+-		perror("can't open device");
++	if (stepper->spi_device.spi_fd < 0) {
++		fprintf(stderr, "can't open SPI device %s: %s\n",
++			stepper->spi_device.device, strerror(errno));
++		exit(EXIT_FAILURE);
++	}
+ 
+ 	/*
+ 	 * spi mode
