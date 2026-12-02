@@ -10,6 +10,7 @@ LICENSE = "MIT"
 # configfs, vfat, ext4) are built into the kernel.
 PACKAGE_INSTALL = " \
     recovery-init \
+    bbb-splash-recovery \
     update-scripts \
     bbb-bootcount \
     busybox \

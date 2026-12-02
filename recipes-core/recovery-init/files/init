@@ -9,6 +9,7 @@
 # - exports the uSD "UPDATE" partition as a USB drive on the OTG port
 # - brings up USB networking (board 192.168.7.2, PC gets 192.168.7.1)
 # - starts dropbear (ssh root@192.168.7.2, no password)
+# - shows the recovery splash image on the LCD
 # - gives a root shell on the serial console
 
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -23,6 +24,9 @@ mount -t devpts devpts /dev/pts
 mount -t tmpfs tmpfs /run
 mount -t tmpfs tmpfs /tmp
 mount -t configfs configfs /sys/kernel/config
+
+# Recovery splash image on the LCD (the display driver cleared the U-Boot one)
+bbb-splash /usr/share/bbb-splash/recovery_splash.ppm &
 
 hostname bbb-recovery
 ip link set lo up
