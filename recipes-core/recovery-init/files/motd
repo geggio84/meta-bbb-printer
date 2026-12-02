@@ -5,8 +5,9 @@ bbb-printer recovery
    partition appears as a USB drive. Copy the build_*/update/bbb-printer
    and/or build_*/update/recovery directories onto it, then safely
    remove/eject the drive on the PC.
-2. Run an update script here (serial console) or over USB networking:
-   ssh root@192.168.7.2
+2. Run an update script here (serial console) or over ssh:
+   USB networking: ssh root@192.168.7.2
+   Ethernet:       ssh root@<eth0 DHCP address: ip addr show eth0>
    eMMC system, files in bbb-printer/:
      update_emmc_image.sh    full eMMC: bbb-printer-image-*.wic.xz (or .wic)
      update_rootfs.sh        eMMC rootfs: bbb-printer-image-*.rootfs.tar.gz

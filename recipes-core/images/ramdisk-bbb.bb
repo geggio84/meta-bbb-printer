@@ -1,7 +1,7 @@
 SUMMARY = "bbb-printer recovery ramdisk"
 DESCRIPTION = "Small busybox initramfs booted by U-Boot 'ramboot' from the \
 uSD card: exports the uSD UPDATE partition as a USB drive on the OTG port, \
-provides USB networking with ssh and the update scripts to repair or reflash \
+provides USB and Ethernet networking with ssh and the update scripts to repair or reflash \
 the eMMC system."
 LICENSE = "MIT"
 

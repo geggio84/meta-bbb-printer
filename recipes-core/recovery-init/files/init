@@ -8,7 +8,8 @@
 #
 # - exports the uSD "UPDATE" partition as a USB drive on the OTG port
 # - brings up USB networking (board 192.168.7.2, PC gets 192.168.7.1)
-# - starts dropbear (ssh root@192.168.7.2, no password)
+# - brings up Ethernet (eth0) with DHCP
+# - starts dropbear (ssh/scp as root, over USB or Ethernet)
 # - shows the recovery splash image on the LCD
 # - gives a root shell on the serial console
 
@@ -53,11 +54,21 @@ if ip link show usb0 >/dev/null 2>&1; then
 	udhcpd /etc/udhcpd-usb0.conf
 fi
 
+# Ethernet: DHCP. udhcpc waits up to ~6 s for a lease, then keeps
+# trying in the background (cable plugged in later, DHCP server late).
+if ip link show eth0 >/dev/null 2>&1; then
+	ip link set eth0 up
+	udhcpc -i eth0 -b -t 3 -T 2 -x hostname:bbb-recovery >/dev/null 2>&1
+fi
+
 mkdir -p /etc/dropbear
 dropbear -R -B
 
 cp /etc/recovery-motd /etc/motd
 cat /etc/motd
+eth0_ip=$(ip addr show dev eth0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p')
+echo "Ethernet: ${eth0_ip:-no DHCP address yet (cable?), check later with: ip addr show eth0}"
+echo
 
 # Root shell on the console, restarted when it exits. PID 1 must never exit.
 while true; do
