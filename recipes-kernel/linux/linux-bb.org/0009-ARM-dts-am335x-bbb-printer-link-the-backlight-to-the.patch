@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Matteo Geromin <geromin.matteo@gmail.com>
+Date: Sat, 28 Nov 2026 12:26:12 +0100
+Subject: [PATCH] ARM: dts: am335x-bbb-printer: link the backlight to the LCD
+ panel
+
+U-Boot drives the backlight pin as a GPIO and leaves the ehrpwm1 PWM
+stopped, so pwm-backlight probes with the backlight powered down
+(bl_power = 4): the backlight node has a phandle (DTBs are built with
+-@), so the driver expects the display driver to turn it on. Nothing
+did, as the panel did not reference it.
+
+Point the tilcdc panel at the backlight: tilcdc turns it on when the
+LCD is enabled and off when it is blanked.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ arch/arm/boot/dts/ti/omap/am335x-bbb-printer.dts | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/arch/arm/boot/dts/ti/omap/am335x-bbb-printer.dts b/arch/arm/boot/dts/ti/omap/am335x-bbb-printer.dts
+index f9412f6..eb12ed6 100644
+--- a/arch/arm/boot/dts/ti/omap/am335x-bbb-printer.dts
++++ b/arch/arm/boot/dts/ti/omap/am335x-bbb-printer.dts
+@@ -137,6 +137,7 @@
+ 	panel {
+ 		compatible = "ti,tilcdc,panel";
+ 		status = "okay";
++		backlight = <&backlight>;
+ 
+ 		panel-info {
+ 			ac-bias           = <255>;
+-- 
+2.39.5
+

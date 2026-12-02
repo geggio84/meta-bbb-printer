@@ -18,7 +18,7 @@ SRC_URI:append:bbb-printer = " \
     file://0006-ARM-dts-am335x-bbb-printer-add-PRU0-RPMsg-vring-inte.patch \
     file://0007-ARM-dts-am335x-bbb-printer-disable-I2C2.patch \
     file://0008-ARM-configs-bbb_printer-disable-the-software-watchdo.patch \
-    file://0009-ARM-dts-am335x-bbb-printer-turn-the-backlight-on-at-probe.patch \
+    file://0009-ARM-dts-am335x-bbb-printer-link-the-backlight-to-the.patch \
     file://0010-ARM-configs-bbb_printer-disable-the-boot-logo.patch \
 "
 
