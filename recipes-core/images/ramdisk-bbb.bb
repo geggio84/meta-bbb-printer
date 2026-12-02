@@ -37,4 +37,7 @@ IMAGE_ROOTFS_EXTRA_SPACE = "0"
 
 inherit core-image
 
+# Root password: BBB_ROOT_PASSWORD_HASH in conf/local.conf (empty: none)
+inherit bbb-root-password
+
 COMPATIBLE_MACHINE = "bbb-printer"

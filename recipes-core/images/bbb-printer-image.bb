@@ -48,6 +48,9 @@ ROOTFS_POSTPROCESS_COMMAND += "bbb_mask_tty1_getty"
 # never reads it, the boot uses extlinux.conf)
 IMAGE_BOOT_FILES:remove = "uEnv.txt"
 
+# Root password: BBB_ROOT_PASSWORD_HASH in conf/local.conf (empty: none)
+inherit bbb-root-password
+
 # Update files for the eMMC system: UPDATE partition, bbb-printer/ directory
 inherit bbb-update-dir
 BBB_UPDATE_SUBDIR = "bbb-printer"

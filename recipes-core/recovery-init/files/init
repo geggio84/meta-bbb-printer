@@ -11,7 +11,8 @@
 # - brings up Ethernet (eth0) with DHCP
 # - starts dropbear (ssh/scp as root, over USB or Ethernet)
 # - shows the recovery splash image on the LCD
-# - gives a root shell on the serial console
+# - gives a root shell on the serial console (a login prompt instead if
+#   root has a password: BBB_ROOT_PASSWORD_HASH at build time)
 
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 export PATH
@@ -61,8 +62,16 @@ if ip link show eth0 >/dev/null 2>&1; then
 	udhcpc -i eth0 -b -t 3 -T 2 -x hostname:bbb-recovery >/dev/null 2>&1
 fi
 
+# Root password set at build time? (no /etc/shadow in the ramdisk)
+root_pw=$(sed -n 's/^root:\([^:]*\):.*/\1/p' /etc/passwd)
+
+# ssh/scp: no password needed (-B) only if root has none
 mkdir -p /etc/dropbear
-dropbear -R -B
+if [ -n "$root_pw" ]; then
+	dropbear -R
+else
+	dropbear -R -B
+fi
 
 cp /etc/recovery-motd /etc/motd
 cat /etc/motd
@@ -70,8 +79,13 @@ eth0_ip=$(ip addr show dev eth0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/
 echo "Ethernet: ${eth0_ip:-no DHCP address yet (cable?), check later with: ip addr show eth0}"
 echo
 
-# Root shell on the console, restarted when it exits. PID 1 must never exit.
+# Console: root shell, or a login prompt if root has a password.
+# Restarted when it exits: PID 1 must never exit.
 while true; do
-	setsid sh -c 'exec sh -l </dev/console >/dev/console 2>&1'
+	if [ -n "$root_pw" ]; then
+		setsid getty -L 115200 ttyS0 vt100
+	else
+		setsid sh -c 'exec sh -l </dev/console >/dev/console 2>&1'
+	fi
 	sleep 1
 done

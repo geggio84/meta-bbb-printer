@@ -106,6 +106,13 @@ SDKMACHINE ?= "x86_64"
 EXTRA_IMAGE_FEATURES = "debug-tweaks"
 
 #
+# Root password of the eMMC system and of the recovery ramdisk (serial
+# console login and ssh). Empty: root has no password. Paste the hash of
+#     openssl passwd -6 'the-password'
+# in single quotes:
+#BBB_ROOT_PASSWORD_HASH = '$6$...'
+
+#
 # Additional image features
 #
 # The following is a list of additional classes to use when building images which
