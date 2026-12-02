@@ -14,7 +14,9 @@ IMAGE_LINGUAS = ""
 
 COMPATIBLE_MACHINE = "bbb-printer"
 
-IMAGE_FEATURES += "package-management splash"
+# No "splash" (psplash with the Arago logo): bbb-splash draws the board
+# splash image instead
+IMAGE_FEATURES += "package-management"
 IMAGE_FEATURES[type] = "list"
 
 DISTRO_FEATURES:remove = " wayland"
@@ -32,6 +34,15 @@ IMAGE_BOOT_FILES:append = " \
     recovery_splash.bmp;boot/recovery_splash.bmp \
 "
 do_image_wic[depends] += "bbb-splash:do_deploy"
+
+# Linux redraws the splash image on the LCD after the display driver
+# cleared the U-Boot one (bbb-splash.service). No login prompt on the
+# LCD console (tty1) over it: the console is on the serial port.
+IMAGE_INSTALL += "bbb-splash"
+bbb_mask_tty1_getty() {
+	ln -sf /dev/null ${IMAGE_ROOTFS}${sysconfdir}/systemd/system/getty@tty1.service
+}
+ROOTFS_POSTPROCESS_COMMAND += "bbb_mask_tty1_getty"
 
 # Only the board files on the boot partition: no Arago uEnv.txt (U-Boot
 # never reads it, the boot uses extlinux.conf)
